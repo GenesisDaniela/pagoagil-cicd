@@ -18,6 +18,11 @@ Los pagos se rechazan si el monto es menor o igual a cero o si no hay saldo sufi
 
 ## Correrlo localmente
 
+```bash
+git clone https://github.com/GenesisDaniela/pagoagil-cicd.git
+cd pagoagil-cicd
+```
+
 Con Python 3.12:
 
 ```bash
@@ -60,7 +65,7 @@ Aparte, [CodeQL](.github/workflows/codeql.yml) analiza el código en cada pull r
 
 ## Entrega continua
 
-El CD está definido pero no activo, porque no es el scope de la actividad.
+El CD está definido pero no está activo.
 
 En [cd.yml](.github/workflows/cd.yml), con GitHub Actions como en el diseño:
 - Al hacer merge a `main`: se construye la imagen una sola vez, se etiqueta con el commit, se escanea con Trivy, se publica en Artifact Registry y se despliega en Cloud Run staging.
@@ -68,7 +73,17 @@ En [cd.yml](.github/workflows/cd.yml), con GitHub Actions como en el diseño:
 
 Producción solo cambia cuando alguien crea el tag, por eso es entrega continua y no despliegue continuo. La autenticación con Google Cloud usa Workload Identity Federation, sin llaves en el repositorio.
 
-El [Jenkinsfile](Jenkinsfile) define el mismo flujo para Jenkins: clonar, probar, construir la imagen, escanearla y publicarla en un registro. Así el despliegue no depende de GitHub y se puede llevar a servidores propios si hace falta.
+El [Jenkinsfile](Jenkinsfile) define el mismo flujo para Jenkins. Así el despliegue no depende de GitHub y se puede llevar a servidores propios si hace falta.
+
+| Stage | Qué hace | Por qué |
+|---|---|---|
+| Clonar repositorio | Descarga el código del commit | Cada ejecución parte de lo que está versionado en Git |
+| Pruebas | Ruff y Pytest en un contenedor con Python 3.12 | No se publica una imagen sin validar, y el contenedor da el mismo entorno que el CI |
+| Construir imagen Docker | Crea la imagen etiquetada con el commit | Cada versión queda identificada y no se sobrescribe |
+| Escanear imagen con Trivy | Guarda el reporte y falla si hay vulnerabilidades críticas | Ninguna imagen vulnerable llega al registro |
+| Publicar en el registro | Sube la imagen con credenciales guardadas en Jenkins | Las credenciales no quedan en el código |
+
+El pipeline tiene un límite de 15 minutos, que es la meta de tiempo de despliegue del diseño.
 
 Para activarlo se crean los secretos `GCP_PROJECT_ID`, `WIF_PROVIDER` y `WIF_SERVICE_ACCOUNT` y la variable `CD_ENABLED=true`.
 
