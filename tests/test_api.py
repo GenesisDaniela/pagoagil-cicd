@@ -60,3 +60,13 @@ def test_pago_a_comercio_inexistente_devuelve_404(cliente):
 
 def test_pago_sin_campos_devuelve_422(cliente):
     assert cliente.post("/payments", json={"origen": "cliente-001"}).status_code == 422
+
+
+def test_pago_con_monto_cero_devuelve_400(cliente):
+    respuesta = cliente.post(
+        "/payments",
+        json={"origen": "cliente-001", "destino": "comercio-001", "monto": 0},
+    )
+
+    assert respuesta.status_code == 400
+    assert respuesta.json()["detail"] == "El monto debe ser mayor que cero"
