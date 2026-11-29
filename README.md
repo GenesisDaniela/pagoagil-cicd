@@ -110,3 +110,76 @@ Para activarlo se crean los secretos `GCP_PROJECT_ID`, `WIF_PROVIDER` y `WIF_SER
 | Agregamos SonarCloud | Ruff revisa el código línea por línea y CodeQL busca vulnerabilidades, pero ninguno muestra cómo evoluciona la calidad. SonarCloud aplica un quality gate al código nuevo de cada pull request y deja visibles la cobertura, la duplicación y la deuda técnica para todo el equipo. |
 | Agregamos Trivy | En el diseño el pipeline debía fallar ante vulnerabilidades críticas, pero Dependabot solo avisa y no revisa la imagen. |
 | Agregamos un Jenkinsfile | Deja el CD definido de forma portable, sin depender de GitHub. Si por requisitos del sector financiero PagoÁgil necesita desplegar desde servidores propios, el pipeline ya está listo. Mientras tanto seguimos con GitHub Actions, que no requiere administrar servidores. |
+
+## Cómo trabajamos
+
+Para desarrollar el laboratorio utilizamos GitHub como herramienta de control de versiones y colaboración. Los cambios se realizan en ramas independientes para evitar modificar directamente la rama principal (`main`).
+
+El flujo de trabajo del equipo es el siguiente:
+
+1. **Crear una rama:** cada integrante crea una rama para desarrollar una funcionalidad o realizar una tarea específica.
+2. **Realizar los cambios:** se implementan los cambios y se ejecutan pruebas locales antes de subirlos al repositorio.
+3. **Crear un Pull Request:** se solicita integrar los cambios a `main` mediante un Pull Request.
+4. **Ejecutar el CI:** GitHub Actions ejecuta automáticamente las validaciones de calidad, pruebas, cobertura y seguridad.
+5. **Revisar y aprobar:** otro integrante revisa los cambios y aprueba el Pull Request.
+6. **Realizar el merge:** cuando se cumplen las aprobaciones y los checks están en verde, se permite integrar los cambios a `main`.
+
+Este flujo permite mantener un historial de cambios, detectar errores antes de integrar código y garantizar que la rama principal conserve una versión validada del proyecto.
+
+## Evidencias
+
+A continuación, se presentan las evidencias de la implementación y ejecución del pipeline CI/CD.
+
+### 1. Pull Request con validaciones exitosas
+
+Se evidencia la integración de cambios mediante un Pull Request aprobado y con todas las validaciones automáticas exitosas.
+
+![Pull Request con checks exitosos](docs/evidencias/01-pr-checks.png)
+
+### 2. Ejecución de los jobs del CI
+
+Se muestra la ejecución de los dos jobs del pipeline de integración continua: Calidad y pruebas, y Seguridad (Trivy).
+
+![Jobs del pipeline CI](docs/evidencias/02-ci-jobs.png)
+
+### 3. Pruebas y cobertura
+
+Evidencia de la ejecución de las pruebas automatizadas con Pytest y el porcentaje de cobertura obtenido.
+
+![Pruebas y cobertura](docs/evidencias/03-pytest-cobertura.png)
+
+### 4. Análisis de seguridad con Trivy
+
+Se evidencia el análisis de seguridad de las dependencias, la configuración y la imagen Docker mediante Trivy.
+
+![Análisis de seguridad con Trivy](docs/evidencias/04-trivy.png)
+
+### 5. Análisis de calidad con SonarCloud
+
+Se presenta el dashboard de SonarCloud con los indicadores de calidad del proyecto.
+
+![Dashboard de SonarCloud](docs/evidencias/05-sonarcloud.png)
+
+### 6. Protección de la rama principal
+
+Se muestra la configuración de las reglas de protección de la rama `main`, incluyendo los requisitos de aprobación y validaciones.
+
+![Protección de la rama main](docs/evidencias/06-proteccion-main.png)
+
+### 7. Restricción de merge por falta de aprobación
+
+Se evidencia cómo GitHub bloquea la integración de un Pull Request cuando todavía no cuenta con la aprobación requerida.
+
+![Pull Request bloqueado por falta de aprobación](docs/evidencias/07-review-required.png)
+
+### 8. Aprobación de Pull Request
+
+Se evidencia la revisión y aprobación de los cambios por parte de otro integrante del equipo.
+
+![Aprobación del Pull Request](docs/evidencias/08-aprobacion.png)
+
+### 9. Entrega continua definida pero desactivada
+
+Se muestra la ejecución del workflow de CD con estado `Skipped`, debido a que el despliegue está definido, pero permanece desactivado para este laboratorio.
+
+![Workflow CD omitido](docs/evidencias/09-cd-skipped.png)
