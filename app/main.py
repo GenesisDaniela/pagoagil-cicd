@@ -24,7 +24,7 @@ def health() -> dict[str, str]:
     }
 
 
-@app.get("/wallets/{billetera_id}")
+@app.get("/wallets/{billetera_id}", responses={404: {"description": "Billetera no encontrada"}})
 def consultar_saldo(billetera_id: str) -> dict[str, str | int]:
     try:
         return {"billetera": billetera_id, "saldo": billetera.saldo(billetera_id)}
@@ -32,7 +32,13 @@ def consultar_saldo(billetera_id: str) -> dict[str, str | int]:
         raise HTTPException(status_code=404, detail="Billetera no encontrada") from None
 
 
-@app.post("/payments")
+@app.post(
+    "/payments",
+    responses={
+        400: {"description": "Monto inválido o saldo insuficiente"},
+        404: {"description": "Billetera no encontrada"},
+    },
+)
 def pagar(pago: Pago) -> dict[str, object]:
     try:
         saldos = billetera.pagar(pago.origen, pago.destino, pago.monto)
