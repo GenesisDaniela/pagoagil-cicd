@@ -33,7 +33,7 @@ ruff check .
 pytest
 uvicorn app.main:app --port 8080
 ```
-En Windows el entorno se activa con .venv\Scripts\Activate.ps1 en lugar de source .venv/bin/activate.
+En Windows, el entorno se activa con `.venv\Scripts\Activate.ps1` en lugar de `source .venv/bin/activate`.
 
 Con Docker:
 
