@@ -33,6 +33,7 @@ ruff check .
 pytest
 uvicorn app.main:app --port 8080
 ```
+En Windows el entorno se activa con .venv\Scripts\Activate.ps1 en lugar de source .venv/bin/activate.
 
 Con Docker:
 
@@ -156,15 +157,19 @@ Se evidencia el análisis de seguridad de las dependencias, la configuración y 
 
 ### 5. Análisis de calidad con SonarCloud
 
-Se presenta el dashboard de SonarCloud con los indicadores de calidad del proyecto.
+Se presentan las evidencias del análisis estático de código realizado mediante SonarCloud, donde se pueden consultar los indicadores de calidad, confiabilidad, seguridad y mantenibilidad del proyecto.
 
-![Dashboard de SonarCloud](docs/evidencias/05-sonarcloud.png)
+**Enlace al proyecto:** [Consultar proyecto en SonarCloud](https://sonarcloud.io/project/overview?id=GenesisDaniela_pagoagil-cicd)
+
+![Dashboard general de SonarCloud](docs/evidencias/05-sonarcloud-1.png)
 
 ### 6. Protección de la rama principal
 
-Se muestra la configuración de las reglas de protección de la rama `main`, incluyendo los requisitos de aprobación y validaciones.
+Se muestran las reglas de protección configuradas para la rama `main`, incluyendo los requisitos de aprobación de Pull Requests y las validaciones necesarias antes de permitir la integración.
 
-![Protección de la rama main](docs/evidencias/06-proteccion-main.png)
+![Protección de la rama main - configuración general](docs/evidencias/06-proteccion-main-1.png)
+
+![Protección de la rama main - requisitos de aprobación](docs/evidencias/06-proteccion-main-2.png)
 
 ### 7. Restricción de merge por falta de aprobación
 
@@ -183,3 +188,9 @@ Se evidencia la revisión y aprobación de los cambios por parte de otro integra
 Se muestra la ejecución del workflow de CD con estado `Skipped`, debido a que el despliegue está definido, pero permanece desactivado para este laboratorio.
 
 ![Workflow CD omitido](docs/evidencias/09-cd-skipped.png)
+
+### 10. Detección de errores de formato en el CI
+
+Se evidencia cómo GitHub Actions detecta un error de formato mediante Ruff y marca el pipeline como fallido. Esto demuestra que el CI identifica cambios que no cumplen las validaciones de calidad antes de su integración a la rama principal.
+
+![Pipeline fallido por errores de formato](docs/evidencias/10-ci-failed-ruff.png)
