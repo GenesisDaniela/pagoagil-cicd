@@ -67,7 +67,7 @@ El CI ([ci.yml](.github/workflows/ci.yml)) corre en cada pull request hacia `mai
 3. Los resultados quedan en la pestaña Security y en el panel de Snyk.
 
 **Publicar imagen firmada** (solo en `main`)
-1. Se publica la imagen en GitHub Container Registry con el commit como etiqueta.
+1. Se publica la imagen para amd64 y arm64 en GitHub Container Registry, con el commit como etiqueta.
 2. Syft genera el SBOM.
 3. cosign firma la imagen y le adjunta el SBOM, sin llaves guardadas.
 
@@ -77,27 +77,38 @@ Aparte, [CodeQL](.github/workflows/codeql.yml) analiza el código en cada pull r
 
 ## Entrega continua
 
-El CD está definido pero no está activo.
+### Jenkins hacia Kubernetes
 
-En [cd.yml](.github/workflows/cd.yml), con GitHub Actions como en el diseño:
-- Al hacer merge a `main`: se construye la imagen una sola vez, se etiqueta con el commit, se escanea con Trivy, se publica en Artifact Registry y se despliega en Cloud Run staging.
-- Al crear un tag `vX.Y.Z`: la misma imagen se despliega en Cloud Run producción y se publica el release.
-
-Producción solo cambia cuando alguien crea el tag, por eso es entrega continua y no despliegue continuo. La autenticación con Google Cloud usa Workload Identity Federation, sin llaves en el repositorio.
-
-El [Jenkinsfile](Jenkinsfile) define el mismo flujo para Jenkins. Así el despliegue no depende de GitHub y se puede llevar a servidores propios si hace falta.
+Jenkins corre en Docker junto a un cluster local de kind. Revisa `main` cada 5 minutos y despliega la imagen que publicó el CI. La configuración de Jenkins y el job están en [jenkins/](jenkins), no se hacen a mano.
 
 | Stage | Qué hace | Por qué |
 |---|---|---|
-| Clonar repositorio | Descarga el código del commit | Cada ejecución parte de lo que está versionado en Git |
-| Pruebas | Ruff y Pytest en un contenedor con Python 3.12 | No se publica una imagen sin validar, y el contenedor da el mismo entorno que el CI |
-| Construir imagen Docker | Crea la imagen etiquetada con el commit | Cada versión queda identificada y no se sobrescribe |
-| Escanear imagen con Trivy | Guarda el reporte y falla si hay vulnerabilidades críticas | Ninguna imagen vulnerable llega al registro |
-| Publicar en el registro | Sube la imagen con credenciales guardadas en Jenkins | Las credenciales no quedan en el código |
+| Elegir versión | Toma el último commit de `main`, o el que se indique en `IMAGE_TAG` | Permite volver a una versión anterior a mano |
+| Verificar firma y SBOM | cosign comprueba que la imagen la firmó el CI de este repo desde `main` y que trae su SBOM | Una imagen modificada o construida en otro lado no se despliega |
+| Desplegar en kind | Aplica los manifiestos de [k8s/](k8s) con la imagen fijada por digest y espera el rollout | El digest no cambia aunque alguien mueva la etiqueta |
+| Prueba de humo | Llama a `/health` y revisa que responda la versión nueva | Confirma que quedó corriendo lo que se pidió |
 
-El pipeline tiene un límite de 15 minutos, que es la meta de tiempo de despliegue del diseño.
+Si el rollout o la prueba de humo fallan, Jenkins vuelve a la versión anterior.
 
-Para activarlo se crean los secretos `GCP_PROJECT_ID`, `WIF_PROVIDER` y `WIF_SERVICE_ACCOUNT` y la variable `CD_ENABLED=true`.
+Para levantarlo:
+
+```bash
+kind create cluster --config k8s/kind-cluster.yaml
+kind get kubeconfig --internal --name pagoagil > jenkins/kubeconfig
+echo "JENKINS_ADMIN_PASSWORD=<tu-clave>" > jenkins/.env
+docker compose -f jenkins/compose.yaml up -d --build
+```
+
+Jenkins queda en http://localhost:8080 con el usuario `admin`, y la API en http://localhost:30080.
+
+### Cloud Run
+
+[cd.yml](.github/workflows/cd.yml) despliega en Cloud Run con GitHub Actions, como en el diseño. Está definido pero no está activo.
+
+- Al hacer merge a `main`: se construye la imagen, se escanea con Trivy, se publica en Artifact Registry y se despliega en Cloud Run staging.
+- Al crear un tag `vX.Y.Z`: la misma imagen se despliega en producción y se publica el release.
+
+La autenticación con Google Cloud usa Workload Identity Federation, sin llaves en el repositorio. Para activarlo se crean los secretos `GCP_PROJECT_ID`, `WIF_PROVIDER` y `WIF_SERVICE_ACCOUNT` y la variable `CD_ENABLED=true`.
 
 ## Herramientas
 
@@ -116,6 +127,8 @@ Para activarlo se crean los secretos `GCP_PROJECT_ID`, `WIF_PROVIDER` y `WIF_SER
 | Seguridad | Dependabot | Actualización de dependencias |
 | Release | Git tags y GitHub Releases | Versiones trazables |
 | Release | GitHub Container Registry | Registro de imágenes junto al código |
+| Deploy | Jenkins | CD hacia Kubernetes, con la configuración como código |
+| Deploy | Kubernetes con kind | Cluster local con réplicas, chequeos de salud y rollback |
 | Deploy | Artifact Registry y Cloud Run | Imágenes versionadas y despliegue sin servidores |
 
 ## Cambios frente al diseño
@@ -124,7 +137,7 @@ Para activarlo se crean los secretos `GCP_PROJECT_ID`, `WIF_PROVIDER` y `WIF_SER
 |---|---|
 | Agregamos SonarCloud | Ruff revisa el código línea por línea y CodeQL busca vulnerabilidades, pero ninguno muestra cómo evoluciona la calidad. SonarCloud aplica un quality gate al código nuevo de cada pull request y deja visibles la cobertura, la duplicación y la deuda técnica para todo el equipo. |
 | Agregamos Trivy | En el diseño el pipeline debía fallar ante vulnerabilidades críticas, pero Dependabot solo avisa y no revisa la imagen. |
-| Agregamos un Jenkinsfile | Deja el CD definido de forma portable, sin depender de GitHub. Si por requisitos del sector financiero PagoÁgil necesita desplegar desde servidores propios, el pipeline ya está listo. Mientras tanto seguimos con GitHub Actions, que no requiere administrar servidores. |
+| Jenkins despliega en Kubernetes | GitHub Actions prueba, escanea, firma y publica la imagen; Jenkins solo la despliega. Así el CD puede correr en infraestructura propia, como suele pedirse en el sector financiero, y nunca construye su propia imagen: despliega la misma que pasó por el CI. |
 
 ## Cómo trabajamos
 
