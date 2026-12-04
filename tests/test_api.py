@@ -18,6 +18,15 @@ def test_health(cliente):
     assert respuesta.json()["status"] == "ok"
 
 
+def test_metricas_registran_las_solicitudes(cliente):
+    cliente.get("/wallets/cliente-001")
+
+    respuesta = cliente.get("/metrics")
+
+    assert respuesta.status_code == 200
+    assert 'http_requests_total{handler="/wallets/{billetera_id}"' in respuesta.text
+
+
 def test_consultar_saldo(cliente):
     respuesta = cliente.get("/wallets/cliente-001")
 
