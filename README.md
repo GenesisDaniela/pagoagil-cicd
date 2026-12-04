@@ -110,6 +110,46 @@ Jenkins queda en http://localhost:8080 con el usuario `admin`, y la API en http:
 
 La autenticación con Google Cloud usa Workload Identity Federation, sin llaves en el repositorio. Para activarlo se crean los secretos `GCP_PROJECT_ID`, `WIF_PROVIDER` y `WIF_SERVICE_ACCOUNT` y la variable `CD_ENABLED=true`.
 
+## Monitoreo
+
+Prometheus, Grafana y Alertmanager corren en el mismo cluster con kube-prometheus-stack. Prometheus lee `/metrics` de cada pod cada 15 segundos, y metrics-server habilita `kubectl top`. Toda la configuración está en [monitoring/](monitoring).
+
+Objetivos de servicio:
+
+| SLO | Meta |
+|---|---|
+| Disponibilidad | 99.5 % de solicitudes sin error 5xx |
+| Errores 5xx | Menos del 0.5 % |
+| Latencia p95 | Menos de 500 ms |
+
+El dashboard [pagoagil.json](monitoring/dashboards/pagoagil.json) se carga solo en Grafana y muestra disponibilidad, latencia p50, p95 y p99, errores 5xx, solicitudes fallidas por endpoint, tráfico, instancias, reinicios, CPU y memoria por pod frente a su límite, y estado de los pods.
+
+| Alerta | Cuándo se activa | Severidad |
+|---|---|---|
+| PagoAgilCaido | Ningún pod responde durante 1 minuto | critical |
+| PagoAgilErrores5xx | Más del 0.5 % de errores 5xx durante 5 minutos | critical |
+| PagoAgilLatenciaAlta | p95 mayor a 500 ms durante 5 minutos | warning |
+| PagoAgilReplicasIncompletas | Menos réplicas disponibles que las deseadas durante 5 minutos | warning |
+
+Para instalarlo:
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+helm install metrics-server metrics-server/metrics-server --version 3.14.0 -n kube-system -f monitoring/values-metrics-server.yaml
+helm install monitoring prometheus-community/kube-prometheus-stack --version 94.4.2 -n monitoring --create-namespace -f monitoring/values-kube-prometheus-stack.yaml --wait
+kubectl apply -k monitoring
+```
+
+Para entrar a Grafana en http://localhost:3000 con el usuario `admin`:
+
+```bash
+kubectl -n monitoring get secret monitoring-grafana -o jsonpath='{.data.admin-password}' | base64 -d
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+```
+
+Prometheus queda en http://localhost:9090 con `kubectl -n monitoring port-forward svc/monitoring-prometheus 9090:9090`.
+
 ## Herramientas
 
 | Etapa | Herramienta | Para qué |
@@ -129,6 +169,7 @@ La autenticación con Google Cloud usa Workload Identity Federation, sin llaves 
 | Release | GitHub Container Registry | Registro de imágenes junto al código |
 | Deploy | Jenkins | CD hacia Kubernetes, con la configuración como código |
 | Deploy | Kubernetes con kind | Cluster local con réplicas, chequeos de salud y rollback |
+| Monitor | Prometheus, Grafana y Alertmanager | Métricas, dashboard versionado y alertas sobre los SLO |
 | Deploy | Artifact Registry y Cloud Run | Imágenes versionadas y despliegue sin servidores |
 
 ## Cambios frente al diseño

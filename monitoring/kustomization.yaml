@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - servicemonitor.yaml
+  - alertas.yaml
+configMapGenerator:
+  - name: dashboard-pagoagil
+    files:
+      - dashboards/pagoagil.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

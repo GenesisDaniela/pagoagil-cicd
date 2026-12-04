@@ -1,0 +1,52 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pagoagil
+spec:
+  groups:
+    - name: pagoagil
+      rules:
+        - alert: PagoAgilCaido
+          expr: |
+            sum(up{namespace="pagoagil", job="pagoagil"}) == 0
+              or absent(up{namespace="pagoagil", job="pagoagil"})
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: PagoÁgil no tiene ningún pod disponible
+            description: Ningún pod responde a Prometheus desde hace más de un minuto.
+
+        - alert: PagoAgilErrores5xx
+          expr: |
+            (sum(rate(http_requests_total{namespace="pagoagil", status="5xx"}[5m])) or vector(0))
+              / sum(rate(http_requests_total{namespace="pagoagil"}[5m])) > 0.005
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Más del 0.5 % de las solicitudes terminan en error 5xx
+            description: "Tasa de errores: {{ $value | humanizePercentage }}. El SLO es menos del 0.5 %."
+
+        - alert: PagoAgilLatenciaAlta
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_request_duration_highr_seconds_bucket{namespace="pagoagil"}[5m]))
+            ) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: La latencia p95 supera los 500 ms
+            description: "p95 actual: {{ $value | humanizeDuration }}. El SLO es menos de 500 ms."
+
+        - alert: PagoAgilReplicasIncompletas
+          expr: |
+            kube_deployment_status_replicas_available{namespace="pagoagil", deployment="pagoagil"}
+              < kube_deployment_spec_replicas{namespace="pagoagil", deployment="pagoagil"}
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: PagoÁgil está corriendo con menos réplicas de las esperadas
+            description: "Disponibles: {{ $value }}. El servicio sigue arriba pero sin margen ante otra falla."
