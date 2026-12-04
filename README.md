@@ -150,6 +150,26 @@ kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
 
 Prometheus queda en http://localhost:9090 con `kubectl -n monitoring port-forward svc/monitoring-prometheus 9090:9090`.
 
+## Prueba de carga
+
+[carga.js](k6/carga.js) simula clientes de PagoÁgil con k6: 60 % consultan saldo, 25 % hacen pagos, 10 % consultan una billetera que no existe y 5 % envían un monto inválido. Los dos últimos esperan un 404 y un 400, así que no cuentan como fallas.
+
+| Etapa | Duración | Usuarios |
+|---|---|---|
+| Calentamiento | 30 s | 0 a 20 |
+| Carga normal | 1 min | 20 |
+| Subida al pico | 30 s | 20 a 100 |
+| Pico sostenido | 2 min | 100 |
+| Bajada | 30 s | 100 a 0 |
+
+La prueba falla si se incumple un SLO: más del 0.5 % de solicitudes fallidas o p95 mayor a 500 ms.
+
+```bash
+k6 run k6/carga.js
+```
+
+Resultado en kind con 2 réplicas: 16 740 solicitudes, pico de 100 solicitudes por segundo, 0 % de fallas y p95 de 4.36 ms. Cada pod usó menos de 0.1 núcleos de CPU, lejos del límite de 0.5. Ninguna alerta se activó.
+
 ## Herramientas
 
 | Etapa | Herramienta | Para qué |
@@ -159,6 +179,7 @@ Prometheus queda en http://localhost:9090 con `kubectl -n monitoring port-forwar
 | Build | Ruff | Errores, estilo y reglas de seguridad en Python |
 | Build | Docker | La misma imagen en local, staging y producción |
 | Test | Pytest, pytest-cov y TestClient | Pruebas de la lógica y de los endpoints, cobertura mínima del 70 % |
+| Test | k6 | Prueba de carga con los SLO como umbrales |
 | Calidad | SonarCloud | Calidad, cobertura y deuda técnica en un tablero |
 | Seguridad | Trivy | Vulnerabilidades en dependencias e imagen |
 | Seguridad | Snyk | Vulnerabilidades en dependencias e imagen, con recomendaciones |
