@@ -1,0 +1,25 @@
+name: pagoagil
+
+services:
+  jenkins:
+    build: .
+    container_name: pagoagil-jenkins
+    ports:
+      - "8080:8080"
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?falta JENKINS_ADMIN_PASSWORD en jenkins/.env}
+      REPO_URL: ${REPO_URL:-https://github.com/GenesisDaniela/pagoagil-cicd.git}
+      REPO_BRANCH: ${REPO_BRANCH:-main}
+      KUBECONFIG: /run/secrets/kubeconfig
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./kubeconfig:/run/secrets/kubeconfig:ro
+    networks:
+      - kind
+
+networks:
+  kind:
+    external: true
+
+volumes:
+  jenkins_home:
