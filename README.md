@@ -6,13 +6,14 @@ Laboratorio de la unidad 2 de Fundamentos de DevOps. Implementamos el pipeline q
 
 ## La aplicación
 
-Una API en FastAPI con tres endpoints:
+Una API en FastAPI con estos endpoints:
 
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/health` | Estado del servicio |
 | GET | `/wallets/{id}` | Saldo de una billetera |
 | POST | `/payments` | Pago de un cliente a un comercio |
+| GET | `/metrics` | Métricas para Prometheus: solicitudes por estado y latencia |
 
 Los pagos se rechazan si el monto es menor o igual a cero o si no hay saldo suficiente. En el diseño los saldos viven en Cloud SQL; para este laboratorio se guardan en memoria.
 

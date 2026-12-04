@@ -1,12 +1,17 @@
 import os
 
 from fastapi import FastAPI, HTTPException
+from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 
 from app.wallet import Billetera, BilleteraNoEncontrada, PagoInvalido
 
 app = FastAPI(title="PagoÁgil", version="1.0.0")
 billetera = Billetera()
+
+Instrumentator(excluded_handlers=["/health", "/metrics"]).instrument(app).expose(
+    app, include_in_schema=False
+)
 
 
 class Pago(BaseModel):
