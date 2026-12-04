@@ -47,7 +47,7 @@ La documentación de la API queda en http://localhost:8080/docs.
 
 ## Integración continua
 
-El CI ([ci.yml](.github/workflows/ci.yml)) corre en cada pull request hacia `main` y en cada push a `main`. Tiene dos jobs en paralelo:
+El CI ([ci.yml](.github/workflows/ci.yml)) corre en cada pull request hacia `main` y en cada push a `main`. Tiene tres jobs en paralelo y uno final:
 
 **Calidad y pruebas**
 1. Checkout del código.
@@ -60,6 +60,16 @@ El CI ([ci.yml](.github/workflows/ci.yml)) corre en cada pull request hacia `mai
 1. Trivy revisa dependencias, Dockerfile y secretos.
 2. Se construye la imagen Docker.
 3. Trivy revisa la imagen y el pipeline falla si hay una vulnerabilidad crítica con solución.
+
+**Seguridad (Snyk)**
+1. Snyk revisa las dependencias y el pipeline falla si hay una vulnerabilidad alta o crítica.
+2. Snyk revisa la imagen y sugiere una imagen base más segura.
+3. Los resultados quedan en la pestaña Security y en el panel de Snyk.
+
+**Publicar imagen firmada** (solo en `main`)
+1. Se publica la imagen en GitHub Container Registry con el commit como etiqueta.
+2. Syft genera el SBOM.
+3. cosign firma la imagen y le adjunta el SBOM, sin llaves guardadas.
 
 Aparte, [CodeQL](.github/workflows/codeql.yml) analiza el código en cada pull request y cada semana, y [Dependabot](.github/dependabot.yml) propone actualizaciones de librerías, de la imagen base y de las acciones.
 
@@ -100,9 +110,12 @@ Para activarlo se crean los secretos `GCP_PROJECT_ID`, `WIF_PROVIDER` y `WIF_SER
 | Test | Pytest, pytest-cov y TestClient | Pruebas de la lógica y de los endpoints, cobertura mínima del 70 % |
 | Calidad | SonarCloud | Calidad, cobertura y deuda técnica en un tablero |
 | Seguridad | Trivy | Vulnerabilidades en dependencias e imagen |
+| Seguridad | Snyk | Vulnerabilidades en dependencias e imagen, con recomendaciones |
+| Seguridad | Syft y cosign | SBOM y firma de la imagen |
 | Seguridad | CodeQL | Análisis de seguridad del código |
 | Seguridad | Dependabot | Actualización de dependencias |
 | Release | Git tags y GitHub Releases | Versiones trazables |
+| Release | GitHub Container Registry | Registro de imágenes junto al código |
 | Deploy | Artifact Registry y Cloud Run | Imágenes versionadas y despliegue sin servidores |
 
 ## Cambios frente al diseño
