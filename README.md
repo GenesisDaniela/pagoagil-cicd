@@ -242,6 +242,7 @@ Resultado en kind con 2 réplicas: 16 740 solicitudes, pico de 100 solicitudes p
 | Release | GitHub Container Registry | Registro de imágenes junto al código |
 | Deploy | Jenkins | CD hacia Kubernetes, con la configuración como código |
 | Deploy | Kubernetes con kind | Cluster local con réplicas, chequeos de salud y rollback |
+| Deploy | Kustomize | Despliega los manifiestos de `k8s/` con la imagen fijada por digest. Viene integrado en `kubectl` y no necesita plantillas; Helm lo usamos para instalar el stack de monitoreo |
 | Monitor | Prometheus, Grafana y Alertmanager | Métricas, dashboard versionado y alertas sobre los SLO |
 | Deploy | Artifact Registry y Cloud Run | Imágenes versionadas y despliegue sin servidores |
 
