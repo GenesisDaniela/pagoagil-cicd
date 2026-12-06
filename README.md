@@ -405,3 +405,47 @@ Tiempo de detección: 1 min 49 s. Tiempo de recuperación desde la alerta: 1 min
 El dashboard muestra el pico de la prueba de carga y, después, la caída de réplicas a 0 y su recuperación.
 
 ![Dashboard durante el incidente](docs/evidencias/22-grafana-incidente.png)
+
+### 17. Imagen firmada en GitHub Container Registry
+
+El CI publica la imagen en GHCR con el commit como etiqueta. Las versiones `sha256-…` son la firma y el SBOM que cosign adjunta a cada imagen; son las que Jenkins verifica antes de desplegar.
+
+![Paquete en GHCR](docs/evidencias/26-ghcr-paquete.png)
+
+![Versiones de la imagen con su firma y SBOM](docs/evidencias/27-ghcr-versiones-firmadas.png)
+
+### 18. Autorreparación en Kubernetes
+
+Se borra uno de los dos pods y Kubernetes crea otro de inmediato para mantener las 2 réplicas, mientras el pod restante sigue atendiendo.
+
+![Kubernetes reemplaza el pod borrado](docs/evidencias/28-k8s-autorreparacion.png)
+
+### 19. Rollback automático en Jenkins
+
+En una prueba del pipeline, antes de conectarlo a GitHub, la imagen se había construido solo para amd64 y el cluster de kind corre en arm64. Los pods nuevos no arrancaron, el rollout superó los 120 segundos y Jenkins volvió solo a la versión anterior. El servicio no se cayó, porque `maxUnavailable: 0` mantuvo los pods viejos atendiendo. A raíz de esto el CI construye la imagen para amd64 y arm64.
+
+```text
++ kubectl -n pagoagil rollout status deployment/pagoagil --timeout=120s
+Waiting for deployment "pagoagil" rollout to finish: 1 out of 2 new replicas have been updated...
+error: timed out waiting for the condition
+Stage "Prueba de humo" skipped due to earlier failure(s)
+El despliegue falló, se vuelve a la versión anterior
++ kubectl -n pagoagil rollout undo deployment/pagoagil
+deployment.apps/pagoagil rolled back
+deployment "pagoagil" successfully rolled out
+Finished: FAILURE
+```
+
+Log completo: [29-jenkins-rollback.txt](docs/evidencias/29-jenkins-rollback.txt)
+
+### 20. Resultados de Snyk
+
+El CI registra las dependencias de Python en Snyk con `snyk monitor` en cada push a `main`: 16 dependencias y 0 vulnerabilidades.
+
+![Dependencias de Python en Snyk](docs/evidencias/30-snyk-dependencias.png)
+
+El proyecto del `Dockerfile`, importado desde GitHub, analiza la imagen base `python:3.12-slim`: 93 vulnerabilidades, 0 críticas, 2 altas, 2 medias y 89 bajas, de las cuales 15 tienen corrección. Snyk sugiere `python:3.16-rc-alpine3.24`, con 13 bajas, pero es una versión candidata; el [informe de seguridad](docs/informe-seguridad.md) explica qué recomendamos en su lugar.
+
+![Recomendación de imagen base en Snyk](docs/evidencias/31-snyk-imagen-base.png)
+
+![Vulnerabilidades de la imagen por severidad](docs/evidencias/32-snyk-imagen-severidades.png)
