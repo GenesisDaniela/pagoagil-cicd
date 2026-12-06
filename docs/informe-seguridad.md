@@ -56,7 +56,7 @@ Aquí sí hay hallazgos. Todos vienen de la **imagen base `python:3.12-slim` (De
 | Paquetes afectados | CVE | Severidad | ¿Hay corrección? |
 |---|---|---|---|
 | util-linux y sus librerías (`libblkid1`, `libmount1`, `libuuid1`, `mount`, `login`, `bsdutils`…) | CVE-2026-76642, CVE-2026-78408, CVE-2026-78409, CVE-2026-78410 | HIGH | No, Debian aún no publica la corrección |
-| `openssl`, `libssl3t64` | CVE-2026-107494 | HIGH | **Sí**, en 3.5.10-1~deb13u1 |
+| `openssl`, `libssl3t64` | CVE-2026-107494, CVE-2026-124709 | HIGH | **Sí**, en 3.5.10-1~deb13u1 |
 | `libzstd1` | CVE-2026-124851 | HIGH | **Sí**, en 1.5.7+dfsg-1+deb13u1 |
 | `libsqlite3-0` | CVE-2026-119373, CVE-2026-119374, CVE-2026-119379 | HIGH | No |
 | `ncurses` (`libncursesw6`, `libtinfo6`, `ncurses-base`) | CVE-2025-69720 | HIGH | No |
@@ -69,6 +69,17 @@ Aquí sí hay hallazgos. Todos vienen de la **imagen base `python:3.12-slim` (De
 
 **Por qué el pipeline no se bloquea:** la política del CI es fallar solo ante vulnerabilidades **críticas con corrección disponible**. Hoy hay 0 críticas. Las HIGH quedan registradas en el log y en el panel de Snyk para hacerles seguimiento.
 
+**pip dentro de la imagen:** Trivy también marca `pip` 25.0.1, con 5 vulnerabilidades medias y 1 baja, todas corregidas en `pip` 26.2.0. `pip` solo se usa al construir la imagen; la API no lo necesita para correr.
+
+### 2.4 Configuración: Trivy
+
+| Regla | Archivo | Severidad | Análisis |
+|---|---|---|---|
+| KSV-0013: imagen con etiqueta `latest` | `k8s/deployment.yaml` | Media | Falso positivo. Kustomize reemplaza el nombre `pagoagil` y Jenkins despliega por digest |
+| KSV-0110: workload en el namespace `default` | `k8s/deployment.yaml` | Baja | Falso positivo. El namespace `pagoagil` lo pone `k8s/kustomization.yaml` |
+| KSV-0021: GID menor a 10000 | `k8s/deployment.yaml` | Baja | Real. Definimos `runAsUser` pero no `runAsGroup` |
+| DS-0026: sin `HEALTHCHECK` | `jenkins/Dockerfile` | Baja | Real, aunque es el Jenkins local del laboratorio |
+
 ## 3. Análisis de riesgo
 
 - **Exposición real baja.** La mayoría de los CVE afectan utilidades de montaje (`util-linux`) y librerías que la API no usa en tiempo de ejecución. El contenedor tampoco tiene privilegios que permitan explotarlas:
@@ -76,7 +87,8 @@ Aquí sí hay hallazgos. Todos vienen de la **imagen base `python:3.12-slim` (De
   - el sistema de archivos raíz es de solo lectura
   - no tiene capacidades de Linux (`drop: ALL`) y no permite escalar privilegios
   - usa el perfil `seccomp` por defecto y no monta el token de la cuenta de servicio
-- **El riesgo que sí importa es OpenSSL.** La API usa TLS indirectamente, y hay una versión corregida disponible. Es lo primero que conviene atender.
+- **OpenSSL y zstd son los únicos con corrección.** Las fallas de OpenSSL son de denegación de servicio en QUIC, y la API no usa QUIC ni TLS. El riesgo es bajo, pero como el parche existe, es lo primero que conviene aplicar.
+- **El riesgo mayor no lo detecta ninguna herramienta.** La API no tiene autenticación: cualquiera que llegue al servicio puede consultar saldos o hacer pagos desde cualquier billetera. Además, el servicio se expone por NodePort en HTTP, sin TLS. En el diseño esto lo resuelve un API Gateway con tokens; en el laboratorio no está.
 
 ## 4. Recomendaciones de mejora
 
@@ -86,8 +98,11 @@ Aquí sí hay hallazgos. Todos vienen de la **imagen base `python:3.12-slim` (De
 | 2 | Fijar la imagen base por digest (`python:3.12-slim@sha256:…`) y dejar que Dependabot la actualice. Así cada cambio de base pasa por un PR con el CI completo. | Alta | Bajo |
 | 3 | Evaluar una base mínima: distroless (`gcr.io/distroless/python3`), Chainguard o Alpine estable. Snyk muestra que Alpine baja de 93 a 13 vulnerabilidades. **No** usar la versión `rc` que sugiere Snyk en producción. | Media | Medio |
 | 4 | Endurecer la política de Trivy de forma gradual: bloquear también las HIGH con corrección disponible (`severity: HIGH,CRITICAL` con `ignore-unfixed: true`). | Media | Bajo |
-| 5 | Construir en varias etapas (*multi-stage build*): instalar dependencias en una etapa y copiar solo el entorno virtual a la final, para reducir paquetes del sistema. | Media | Medio |
+| 5 | Construir en varias etapas (*multi-stage build*): instalar dependencias en una etapa y copiar solo el entorno virtual a la final, sin `pip`, para reducir paquetes del sistema. | Media | Medio |
 | 6 | Agregar *Seguridad (Snyk)* y *Seguridad (Bandit)* a los checks obligatorios del ruleset de `main`. Hoy fallan en rojo, pero no impiden el merge. | Alta | Bajo |
 | 7 | Activar las **alertas de Dependabot** del repositorio. Hoy solo están activas las actualizaciones automáticas, y la API responde *"Dependabot alerts are disabled"*. | Media | Bajo |
 | 8 | Revisar periódicamente el panel de Snyk, donde `snyk monitor` registra cada push a `main`, para detectar CVE nuevos sin esperar un cambio de código. | Baja | Bajo |
 | 9 | Cuando exista persistencia real (Cloud SQL), agregar DAST con OWASP ZAP contra el entorno de staging, porque hoy solo hay análisis estático. | Baja | Medio |
+| 10 | Agregar autenticación a la API, por ejemplo un API Gateway con tokens, antes de exponerla fuera del cluster. | Alta | Alto |
+| 11 | Agregar `runAsGroup: 10001` al Deployment. | Media | Bajo |
+| 12 | Exponer el servicio por un Ingress con TLS en lugar de NodePort. | Baja | Medio |

@@ -1,6 +1,6 @@
 # PagoÁgil CI/CD
 
-Laboratorio de la unidad 2 de Fundamentos de DevOps. Implementamos el pipeline que propusimos en la Actividad 2 para PagoÁgil, una billetera digital con cobro por QR para pequeños comercios.
+Laboratorios de las unidades 2 y 3 de Fundamentos de DevOps. Implementamos el pipeline que propusimos en la Actividad 2 para PagoÁgil, una billetera digital con cobro por QR para pequeños comercios. En el laboratorio la API cubre la consulta de saldo y los pagos entre billeteras; el cobro por QR no está implementado.
 
 **Equipo:** Daniela Juliana Sánchez Bayona, Génesis Daniela Vargas Jáuregui y Jhon Fredy Prieto Cifuentes.
 
@@ -219,7 +219,7 @@ La prueba falla si se incumple un SLO: más del 0.5 % de solicitudes fallidas o 
 k6 run k6/carga.js
 ```
 
-Resultado en kind con 2 réplicas: 16 740 solicitudes, pico de 100 solicitudes por segundo, 0 % de fallas y p95 de 4.36 ms. Cada pod usó menos de 0.1 núcleos de CPU, lejos del límite de 0.5. Ninguna alerta se activó.
+Resultado en kind con 2 réplicas: 16 740 solicitudes, pico de 100 solicitudes por segundo, 0 % de fallas y p95 de 4.36 ms. Cada pod usó menos de 0.1 núcleos de CPU, lejos del límite de 0.5. Ninguna alerta se activó. En una segunda corrida, en otro equipo, salieron 16 790 solicitudes y un p95 de 5.27 ms (evidencia 15).
 
 ## Herramientas
 
