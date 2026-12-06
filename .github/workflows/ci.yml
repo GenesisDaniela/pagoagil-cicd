@@ -69,6 +69,19 @@ jobs:
       - name: Construir imagen
         run: docker build -t pagoagil:${{ github.sha }} .
 
+      - name: Prueba de humo del contenedor
+        run: |
+          docker run -d --name pagoagil -p 8080:8080 pagoagil:${{ github.sha }}
+          for intento in $(seq 1 20); do
+            if curl -fsS http://localhost:8080/health; then
+              docker rm -f pagoagil > /dev/null
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs pagoagil
+          exit 1
+
       - name: Trivy - imagen
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -135,9 +148,40 @@ jobs:
         if: env.SNYK_TOKEN != '' && github.event_name == 'push'
         run: snyk monitor --file=requirements.txt --package-manager=pip --command=python
 
+  bandit:
+    name: Seguridad (Bandit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v7
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Bandit
+        run: pip install "bandit[sarif]==1.9.4"
+
+      - name: Bandit - reporte SARIF
+        run: bandit -r app -f sarif -o bandit.sarif --exit-zero
+
+      - name: Publicar resultados en GitHub
+        if: always() && hashFiles('bandit.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: bandit.sarif
+          category: bandit
+
+      - name: Bloquear hallazgos de severidad media o alta
+        run: bandit -r app -ll
+
   publicar:
     name: Publicar imagen firmada
-    needs: [calidad, seguridad, snyk]
+    needs: [calidad, seguridad, snyk, bandit]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

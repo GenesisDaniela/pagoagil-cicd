@@ -47,7 +47,7 @@ La documentación de la API queda en http://localhost:8080/docs.
 
 ## Integración continua
 
-El CI ([ci.yml](.github/workflows/ci.yml)) corre en cada pull request hacia `main` y en cada push a `main`. Tiene tres jobs en paralelo y uno final:
+El CI ([ci.yml](.github/workflows/ci.yml)) corre en cada pull request hacia `main` y en cada push a `main`. Tiene cuatro jobs en paralelo y uno final:
 
 **Calidad y pruebas**
 1. Checkout del código.
@@ -59,12 +59,18 @@ El CI ([ci.yml](.github/workflows/ci.yml)) corre en cada pull request hacia `mai
 **Seguridad**
 1. Trivy revisa dependencias, Dockerfile y secretos.
 2. Se construye la imagen Docker.
-3. Trivy revisa la imagen y el pipeline falla si hay una vulnerabilidad crítica con solución.
+3. Prueba de humo: se levanta el contenedor y se verifica que `/health` responda.
+4. Trivy revisa la imagen y el pipeline falla si hay una vulnerabilidad crítica con solución.
 
 **Seguridad (Snyk)**
 1. Snyk revisa las dependencias y el pipeline falla si hay una vulnerabilidad alta o crítica.
 2. Snyk revisa la imagen y sugiere una imagen base más segura.
 3. Los resultados quedan en la pestaña Security y en el panel de Snyk.
+
+**Seguridad (Bandit)**
+1. Bandit analiza el código Python en busca de patrones inseguros.
+2. El reporte SARIF se publica en la pestaña Security junto a los de Snyk y CodeQL.
+3. El pipeline falla si hay un hallazgo de severidad media o alta.
 
 **Publicar imagen firmada** (solo en `main`)
 1. Se publica la imagen para amd64 y arm64 en GitHub Container Registry, con el commit como etiqueta.
@@ -183,6 +189,7 @@ Resultado en kind con 2 réplicas: 16 740 solicitudes, pico de 100 solicitudes p
 | Calidad | SonarCloud | Calidad, cobertura y deuda técnica en un tablero |
 | Seguridad | Trivy | Vulnerabilidades en dependencias e imagen |
 | Seguridad | Snyk | Vulnerabilidades en dependencias e imagen, con recomendaciones |
+| Seguridad | Bandit | Análisis estático de seguridad del código Python, con resultados en la pestaña Security |
 | Seguridad | Syft y cosign | SBOM y firma de la imagen |
 | Seguridad | CodeQL | Análisis de seguridad del código |
 | Seguridad | Dependabot | Actualización de dependencias |
