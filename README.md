@@ -449,3 +449,13 @@ El proyecto del `Dockerfile`, importado desde GitHub, analiza la imagen base `py
 ![Recomendación de imagen base en Snyk](docs/evidencias/31-snyk-imagen-base.png)
 
 ![Vulnerabilidades de la imagen por severidad](docs/evidencias/32-snyk-imagen-severidades.png)
+
+### 21. Pestaña Security de GitHub
+
+CodeQL, Snyk, Bandit y SonarCloud publican sus resultados en Code scanning. En `main` hay 0 alertas abiertas.
+
+![Code scanning sin alertas abiertas](docs/evidencias/33-github-code-scanning.png)
+
+Las 2 alertas cerradas son las que SonarCloud encontró en el `Dockerfile`: se ejecutaban scripts de pip al instalar y las dependencias no tenían versión fija. Las corregimos y quedaron cerradas como resueltas.
+
+![Alertas de SonarCloud cerradas como resueltas](docs/evidencias/34-github-code-scanning-cerradas.png)
