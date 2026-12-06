@@ -2,7 +2,7 @@
 
 Laboratorio de la unidad 2 de Fundamentos de DevOps. Implementamos el pipeline que propusimos en la Actividad 2 para PagoÁgil, una billetera digital con cobro por QR para pequeños comercios.
 
-**Equipo:** Daniela Juliana Sánchez Bayona y Génesis Daniela Vargas Jáuregui.
+**Equipo:** Daniela Juliana Sánchez Bayona, Génesis Daniela Vargas Jáuregui y Jhon Fredy Prieto Cifuentes.
 
 ## La aplicación
 
@@ -44,6 +44,51 @@ docker run --rm -p 8080:8080 pagoagil
 ```
 
 La documentación de la API queda en http://localhost:8080/docs.
+
+## Flujo CI/CD
+
+```mermaid
+flowchart LR
+    dev([Desarrollador]) -->|rama + pull request| pr[Pull request a main]
+
+    subgraph CI["CI · GitHub Actions (ci.yml)"]
+        direction TB
+        calidad["Calidad y pruebas<br/>Ruff · Pytest ≥70 % · SonarCloud"]
+        trivy["Seguridad (Trivy)<br/>build + prueba de humo + escaneo"]
+        snyk["Seguridad (Snyk)<br/>dependencias + imagen"]
+        bandit["Seguridad (Bandit)<br/>SAST Python"]
+        codeql["CodeQL<br/>(codeql.yml)"]
+    end
+
+    pr --> CI
+    CI -->|checks en verde + 1 aprobación| merge[Merge a main]
+    merge --> publicar["Publicar imagen firmada<br/>GHCR amd64/arm64 · SBOM Syft · firma cosign"]
+    publicar --> ghcr[(GitHub Container Registry)]
+
+    subgraph CD["CD · Jenkins (Jenkinsfile)"]
+        direction TB
+        version[Elegir versión] --> firma[Verificar firma y SBOM]
+        firma --> deploy[Desplegar en kind<br/>imagen fijada por digest]
+        deploy --> humo[Prueba de humo /health]
+        humo -.->|falla| rollback[Rollback automático]
+    end
+
+    ghcr -->|poll de main cada 5 min| CD
+    deploy --> k8s[(Kubernetes · kind<br/>2 réplicas)]
+
+    subgraph MON["Monitoreo · kube-prometheus-stack"]
+        prom[Prometheus] --> graf[Grafana<br/>dashboard PagoÁgil]
+        prom --> am[Alertmanager<br/>4 alertas SLO]
+    end
+
+    k8s -->|/metrics cada 15 s| prom
+```
+
+Todo cambio entra por pull request. El CI prueba, escanea y, solo en `main`, publica una imagen firmada. Jenkins nunca construye: verifica que la imagen la firmó el CI de este repositorio y la despliega por digest, así lo que corre en Kubernetes es exactamente lo que pasó los controles. Prometheus recolecta las métricas de los pods, Grafana las muestra y Alertmanager avisa cuando se incumple un SLO.
+
+Documentación complementaria:
+- [Documento técnico](docs/documento-tecnico.md) ([PDF](docs/documento-tecnico.pdf)): flujo, justificación de herramientas, evidencias y reflexión sobre eficiencia operativa.
+- [Informe de seguridad](docs/informe-seguridad.md): resultados de SonarCloud, Snyk, Trivy, Bandit y CodeQL, con recomendaciones.
 
 ## Integración continua
 
@@ -290,3 +335,73 @@ Se muestra la ejecución del workflow de CD con estado `Skipped`, debido a que e
 Se evidencia cómo GitHub Actions detecta un error de formato mediante Ruff y marca el pipeline como fallido. Esto demuestra que el CI identifica cambios que no cumplen las validaciones de calidad antes de su integración a la rama principal.
 
 ![Pipeline fallido por errores de formato](docs/evidencias/10-ci-failed-ruff.png)
+### 11. Seguridad (Bandit) y prueba de humo en el CI
+
+Ejecución del CI en el pull request #16: los cuatro jobs en paralelo terminan en verde en 1 min 11 s. Bandit publica su reporte SARIF en la pestaña Security y el job de Trivy levanta el contenedor y verifica `/health` antes de escanearlo. *Publicar imagen firmada* se omite porque solo corre en `main`.
+
+![CI con Bandit en el PR #16](docs/evidencias/16-ci-pr16-bandit.png)
+
+### 12. Despliegue continuo con Jenkins en Kubernetes
+
+Jenkins (`pagoagil-cd`) verifica la firma y el SBOM de la imagen publicada por el CI, la despliega en kind fijada por digest y ejecuta la prueba de humo. La ejecución #1 es el despliegue inicial; la #2 es la remediación del incidente de la sección 16.
+
+![Stage View de Jenkins](docs/evidencias/11-jenkins-stage-view.png)
+
+![Consola de Jenkins: verificación con cosign, rollout y prueba de humo](docs/evidencias/25-jenkins-consola.png)
+
+### 13. Recursos en Kubernetes
+
+El deployment corre 2 réplicas con la imagen fijada por digest, expuesto por un NodePort y protegido por un PodDisruptionBudget. `kubectl top` muestra el consumo bajo carga y el stack de monitoreo corre en su propio namespace.
+
+![kubectl: pods, servicio, PDB y consumo](docs/evidencias/17-kubectl-recursos.png)
+
+### 14. Prometheus recolectando métricas
+
+Prometheus descubre los dos pods mediante el ServiceMonitor y los lee cada 15 segundos. Las cuatro alertas de los SLO quedan cargadas como reglas.
+
+![Targets de PagoÁgil en Prometheus](docs/evidencias/14-prometheus-targets.png)
+
+![Reglas de alerta de PagoÁgil](docs/evidencias/15-prometheus-reglas.png)
+
+### 15. Prueba de carga y dashboard de Grafana
+
+Resultado de `k6 run k6/carga.js` con hasta 100 usuarios virtuales: 16 790 solicitudes, p95 de 5.27 ms y 0 % de fallas, dentro de todos los SLO.
+
+![Resultado de k6](docs/evidencias/18-k6-resultados.png)
+
+Dashboard de PagoÁgil durante el pico de carga: disponibilidad, latencia p50/p95/p99, errores 5xx, solicitudes por estado y por endpoint, CPU y memoria por pod frente a su límite, estado de los pods y réplicas. Los 4xx son las solicitudes inválidas que la prueba envía a propósito.
+
+![Dashboard de PagoÁgil en Grafana durante k6](docs/evidencias/12-grafana-dashboard.png)
+
+Dashboard de recursos de Kubernetes del namespace `pagoagil`: uso de CPU y memoria de cada pod frente a sus requests y limits.
+
+![Recursos de los pods en Grafana](docs/evidencias/13-grafana-k8s-recursos.png)
+
+### 16. Incidente simulado: alerta disparada y resuelta
+
+Para validar el monitoreo de punta a punta se simuló una caída escalando el deployment a 0 réplicas.
+
+| Hora (UTC) | Evento |
+|---|---|
+| 16:58:38 | Inicio: PagoÁgil queda sin pods |
+| 16:59:27 | `PagoAgilCaido` pasa a *pending* |
+| 17:00:27 | `PagoAgilCaido` pasa a *firing* y llega a Alertmanager con severidad `critical` |
+| 17:01:22 | Remediación: se ejecuta de nuevo el pipeline de Jenkins (#2) |
+| 17:01:52 | Servicio restaurado con 2 pods |
+| 17:02:07 | La alerta se resuelve |
+
+Tiempo de detección: 1 min 49 s. Tiempo de recuperación desde la alerta: 1 min 25 s.
+
+![Alerta disparada en Prometheus](docs/evidencias/19-alerta-firing-prometheus.png)
+
+![Alerta en Alertmanager](docs/evidencias/20-alerta-firing-alertmanager.png)
+
+![Alerta disparada en Grafana](docs/evidencias/21-alerta-firing-grafana.png)
+
+![Alerta resuelta en Prometheus](docs/evidencias/23-alerta-resuelta-prometheus.png)
+
+![Alerta resuelta en Grafana](docs/evidencias/24-alerta-resuelta-grafana.png)
+
+El dashboard muestra el pico de la prueba de carga y, después, la caída de réplicas a 0 y su recuperación.
+
+![Dashboard durante el incidente](docs/evidencias/22-grafana-incidente.png)
