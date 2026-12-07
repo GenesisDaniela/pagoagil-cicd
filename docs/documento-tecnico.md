@@ -9,7 +9,7 @@
 
 ## 1. Contexto y objetivo
 
-PagoÁgil es una billetera digital con cobro por QR para pequeños comercios. En la Actividad 2 propusimos su arquitectura y su estrategia DevOps. En este laboratorio la llevamos a la práctica con una API en FastAPI (`/health`, `/wallets/{id}`, `/payments` y `/metrics`) y un pipeline que cubre todo el ciclo:
+PagoÁgil es una billetera digital con cobro por QR para pequeños comercios. En la Actividad 2 propusimos su arquitectura y su estrategia DevOps. En este laboratorio la llevamos a la práctica con una API en FastAPI (`/health`, `/wallets/{id}`, `/payments` y `/metrics`) que cubre la consulta de saldo y los pagos entre billeteras; el cobro por QR no está implementado. El pipeline cubre todo el ciclo:
 
 - **CI con GitHub Actions** (`ci.yml`): calidad, pruebas, análisis de seguridad y publicación de una imagen firmada.
 - **CD con Jenkins** (`Jenkinsfile`): verifica la firma de la imagen y la despliega en Kubernetes.
@@ -97,6 +97,7 @@ kube-prometheus-stack instala Prometheus, Grafana y Alertmanager. Un ServiceMoni
 | Jenkins | CD | Permite desplegar desde infraestructura propia, algo común en el sector financiero. Al no construir imágenes, solo despliega lo que pasó el CI |
 | Docker | Empaquetado | La misma imagen en local, CI, Kubernetes y Cloud Run |
 | Kubernetes (kind) | Ejecución | Réplicas, probes, rolling updates y rollback. kind permite reproducir el cluster en local sin costo |
+| Kustomize | Despliegue | Aplica los manifiestos de `k8s/` con la imagen fijada por digest. Viene integrado en `kubectl` y no necesita plantillas; Helm lo usamos solo para el stack de monitoreo |
 | Ruff y Pytest | Calidad | Ruff es rápido e incluye reglas de seguridad. Pytest con cobertura mínima evita que el código sin probar llegue a `main` |
 | SonarCloud | Análisis estático | Quality gate sobre el código nuevo y un tablero visible de cobertura, duplicación y deuda técnica |
 | Snyk | Dependencias e imagen | Base de vulnerabilidades curada, recomendaciones de imagen base y monitoreo continuo después del merge |
@@ -119,11 +120,33 @@ Todas las evidencias son de ejecuciones reales del 6 de diciembre de 2026. Las c
 
 ![CI del PR #16 con Bandit](evidencias/16-ci-pr16-bandit.png)
 
+La imagen firmada queda publicada en GHCR con el commit como etiqueta. Las versiones `sha256-…` son la firma y el SBOM que cosign adjunta, y son las que Jenkins verifica antes de desplegar.
+
+![Paquete en GHCR](evidencias/26-ghcr-paquete.png)
+
+![Versiones de la imagen con su firma y SBOM](evidencias/27-ghcr-versiones-firmadas.png)
+
 ### 4.2 Pipeline CD en Jenkins
 
 ![Stage View de Jenkins](evidencias/11-jenkins-stage-view.png)
 
 ![Consola de Jenkins](evidencias/25-jenkins-consola.png)
+
+**Rollback automático.** En una prueba anterior la imagen se había construido solo para amd64 y el cluster de kind corre en arm64. Los pods nuevos no arrancaron, el rollout superó los 120 segundos y Jenkins volvió solo a la versión anterior, sin caída del servicio gracias a `maxUnavailable: 0`. A raíz de esto el CI construye la imagen para amd64 y arm64. Log completo en `docs/evidencias/29-jenkins-rollback.txt`.
+
+```text
++ kubectl -n pagoagil rollout status deployment/pagoagil --timeout=120s
+error: timed out waiting for the condition
+Stage "Prueba de humo" skipped due to earlier failure(s)
+El despliegue falló, se vuelve a la versión anterior
++ kubectl -n pagoagil rollout undo deployment/pagoagil
+deployment.apps/pagoagil rolled back
+Finished: FAILURE
+```
+
+**Autorreparación.** Al borrar uno de los dos pods, Kubernetes crea otro de inmediato mientras el restante sigue atendiendo.
+
+![Kubernetes reemplaza el pod borrado](evidencias/28-k8s-autorreparacion.png)
 
 ### 4.3 Seguridad
 
@@ -135,13 +158,28 @@ El detalle está en el [informe de seguridad](informe-seguridad.md). En resumen:
 | Bandit y CodeQL | 0 hallazgos |
 | Snyk (dependencias) | 16 dependencias, 0 vulnerabilidades |
 | Trivy (imagen) | 54 HIGH y 0 CRITICAL, todas en paquetes de Debian de la imagen base. Solo OpenSSL y zstd tienen corrección |
-| Snyk (imagen) | 2 altas en `libattr1` y `libacl1`, introducidas por `python:3.12-slim` |
+| Snyk (imagen) | 93 en `python:3.12-slim`: 0 críticas, 2 altas (`libattr1` y `libacl1`), 2 medias y 89 bajas |
+| Trivy (configuración) | 2 hallazgos reales de severidad baja (`runAsGroup` sin definir y Jenkins sin `HEALTHCHECK`) y 2 falsos positivos |
+| Code scanning de GitHub | 0 alertas abiertas; las 2 del `Dockerfile` quedaron cerradas como resueltas |
+
+El riesgo mayor no lo detecta ninguna herramienta: la API no tiene autenticación y se expone por NodePort en HTTP. En el diseño lo resuelve un API Gateway con tokens; en el laboratorio no está.
 
 Las recomendaciones principales son:
-1. Aplicar los parches de OpenSSL y zstd reconstruyendo la imagen.
-2. Fijar la imagen base por digest, para que Dependabot la actualice.
-3. Hacer obligatorios los checks de Snyk y Bandit.
-4. Evaluar una imagen base mínima.
+1. Agregar autenticación a la API antes de exponerla fuera del cluster.
+2. Aplicar los parches de OpenSSL y zstd reconstruyendo la imagen.
+3. Fijar la imagen base por digest, para que Dependabot la actualice.
+4. Hacer obligatorios los checks de Snyk y Bandit.
+5. Evaluar una imagen base mínima y una construcción en varias etapas sin `pip`.
+
+![Code scanning sin alertas abiertas](evidencias/33-github-code-scanning.png)
+
+![Alertas de SonarCloud cerradas como resueltas](evidencias/34-github-code-scanning-cerradas.png)
+
+![Dependencias de Python en Snyk](evidencias/30-snyk-dependencias.png)
+
+![Recomendación de imagen base en Snyk](evidencias/31-snyk-imagen-base.png)
+
+![Vulnerabilidades de la imagen por severidad](evidencias/32-snyk-imagen-severidades.png)
 
 ### 4.4 Monitoreo bajo carga
 
@@ -181,7 +219,7 @@ Para comprobar que el monitoreo detecta una falla real, escalamos el deployment 
 
 **Retroalimentación rápida.** El CI completo del PR #16 tardó **1 min 11 s**, con Calidad 59 s, Trivy 1 min 7 s, Snyk 40 s y Bandit 19 s. Es corto porque los jobs corren en paralelo: en serie habría tardado unos 3 minutos. Agregar Bandit no alargó el pipeline, porque su job es más corto que el de Trivy. Esto refleja un principio de *Continuous Delivery* (Humble y Farley, 2010): el *commit stage* debe dar respuesta en pocos minutos para que el equipo la tome en cuenta en lugar de esquivarla.
 
-**Despliegue predecible y barato.** El despliegue con Jenkins tarda unos **25 a 31 segundos**, desde la verificación de la firma hasta la prueba de humo. Como Jenkins no construye y despliega por digest, lo que corre en Kubernetes es exactamente la imagen que pasó los controles. Así desaparece la clase de errores de "en mi máquina funcionaba" y desplegar se vuelve una operación de bajo riesgo que se puede repetir varias veces al día.
+**Despliegue predecible y barato.** El despliegue con Jenkins tarda unos **25 a 31 segundos**, desde la verificación de la firma hasta la prueba de humo. Como Jenkins no construye y despliega por digest, lo que corre en Kubernetes es exactamente la imagen que pasó los controles. Así desaparece la clase de errores de "en mi máquina funcionaba" y desplegar se vuelve una operación de bajo riesgo que se puede repetir varias veces al día. Cuando algo sí falló, como la imagen construida solo para amd64, el rollback automático devolvió la versión anterior sin intervención y sin caída, y el error se convirtió en una mejora permanente del CI.
 
 **La seguridad no es una fase aparte.** Cinco análisis de seguridad corren en cada pull request sin intervención humana, y sus resultados quedan en un solo lugar: la pestaña Security. El costo marginal de revisar la seguridad es casi cero. Esto se vio en la práctica: SonarCloud detectó y el equipo corrigió los dos problemas del `Dockerfile` el mismo día en que aparecieron. El análisis también mostró un punto débil del propio pipeline: Snyk y Bandit no son checks obligatorios, así que un resultado rojo no impide el merge. Lo dejamos como recomendación.
 
@@ -196,8 +234,9 @@ Para comprobar que el monitoreo detecta una falla real, escalamos el deployment 
 1. Activar el CD a Cloud Run con Workload Identity Federation y aprobación manual para producción.
 2. Configurar un receptor en Alertmanager (correo o Slack) y una política de guardias.
 3. Hacer obligatorios los checks de Snyk y Bandit y endurecer la política de Trivy para las HIGH con corrección.
-4. Cambiar el *polling* de Jenkins por un webhook de GitHub.
-5. Medir las métricas DORA (frecuencia de despliegue, *lead time*, tasa de fallas y MTTR) a partir de los datos de GitHub y Jenkins.
+4. Agregar autenticación con un API Gateway y exponer el servicio por un Ingress con TLS.
+5. Cambiar el *polling* de Jenkins por un webhook de GitHub.
+6. Medir las métricas DORA (frecuencia de despliegue, *lead time*, tasa de fallas y MTTR) a partir de los datos de GitHub y Jenkins.
 
 ## Referencias
 
