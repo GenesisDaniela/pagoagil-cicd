@@ -53,6 +53,7 @@ spec:
               cpu: 500m
               memory: 256Mi
           securityContext:
+            runAsGroup: 10001
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:

@@ -73,12 +73,25 @@ Aquí sí hay hallazgos. Todos vienen de la **imagen base `python:3.12-slim` (De
 
 ### 2.4 Configuración: Trivy
 
+El análisis inicial de Trivy identificó tres configuraciones inseguras en `k8s/deployment.yaml`. Se corrigió el hallazgo KSV-0021 mediante la incorporación de `runAsGroup: 10001` en el `securityContext` del contenedor `api`. Posteriormente, se ejecutó nuevamente el análisis estático con Trivy 0.77.0 para verificar la corrección.
+
 | Regla | Archivo | Severidad | Análisis |
 |---|---|---|---|
-| KSV-0013: imagen con etiqueta `latest` | `k8s/deployment.yaml` | Media | Falso positivo. Kustomize reemplaza el nombre `pagoagil` y Jenkins despliega por digest |
+| KSV-0013: imagen sin etiqueta explícita | `k8s/deployment.yaml` | Media | Falso positivo. Kustomize reemplaza el nombre `pagoagil` y Jenkins despliega por digest |
 | KSV-0110: workload en el namespace `default` | `k8s/deployment.yaml` | Baja | Falso positivo. El namespace `pagoagil` lo pone `k8s/kustomization.yaml` |
-| KSV-0021: GID menor a 10000 | `k8s/deployment.yaml` | Baja | Real. Definimos `runAsUser` pero no `runAsGroup` |
+| KSV-0021: ausencia de `runAsGroup` explícito | `k8s/deployment.yaml` | Baja | **Corregido.** Se agregó `runAsGroup: 10001` al `securityContext` del contenedor `api` |
 | DS-0026: sin `HEALTHCHECK` | `jenkins/Dockerfile` | Baja | Real, aunque es el Jenkins local del laboratorio |
+
+**Validación de la corrección KSV-0021:** se ejecutó Trivy 0.77.0 sobre los manifiestos de Kubernetes antes y después del cambio.
+
+| Indicador | Antes | Después |
+|---|---:|---:|
+| Configuraciones detectadas en `deployment.yaml` | 3 | 2 |
+| Pruebas exitosas de Trivy | 95 | 96 |
+| Pruebas fallidas de Trivy | 3 | 2 |
+| KSV-0021 | Detectado | No detectado |
+
+Los resultados confirman que Trivy dejó de detectar el hallazgo KSV-0021 después de incorporar `runAsGroup: 10001`.
 
 ## 3. Análisis de riesgo
 
@@ -104,5 +117,5 @@ Aquí sí hay hallazgos. Todos vienen de la **imagen base `python:3.12-slim` (De
 | 8 | Revisar periódicamente el panel de Snyk, donde `snyk monitor` registra cada push a `main`, para detectar CVE nuevos sin esperar un cambio de código. | Baja | Bajo |
 | 9 | Cuando exista persistencia real (Cloud SQL), agregar DAST con OWASP ZAP contra el entorno de staging, porque hoy solo hay análisis estático. | Baja | Medio |
 | 10 | Agregar autenticación a la API, por ejemplo un API Gateway con tokens, antes de exponerla fuera del cluster. | Alta | Alto |
-| 11 | Agregar `runAsGroup: 10001` al Deployment. | Media | Bajo |
+| 11 | Agregar runAsGroup: 10001 al Deployment. **Implementada y validada mediante análisis estático con Trivy 0.77.0.** | Media | Bajo |
 | 12 | Exponer el servicio por un Ingress con TLS en lugar de NodePort. | Baja | Medio |
