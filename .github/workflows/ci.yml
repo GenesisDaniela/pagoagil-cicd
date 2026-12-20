@@ -48,7 +48,7 @@ jobs:
 
       - name: SonarCloud
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
 
   seguridad:
     name: Seguridad (Trivy)
